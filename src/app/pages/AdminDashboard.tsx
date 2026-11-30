@@ -23,6 +23,7 @@ import {
   Eye,
   EyeOff,
   ScanLine,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -1218,7 +1219,7 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Quick Links */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
           to="/admin/students"
           className="bg-[#003087] hover:bg-[#1e3a8a] text-white rounded-xl p-5 flex items-center justify-between group transition-all shadow-lg"
@@ -1243,6 +1244,25 @@ export const AdminDashboard: React.FC = () => {
             <div className="font-black text-lg">Gerenciar Aulas</div>
             <div className="text-[#fecaca] text-sm mt-1">
               Configurar horários e dias das aulas
+            </div>
+          </div>
+          <ArrowRight
+            size={24}
+            className="group-hover:translate-x-1 transition-transform"
+          />
+        </Link>
+
+        <Link
+          to="/admin/reports"
+          className="bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-teal-600 hover:to-teal-800 text-white rounded-xl p-5 flex items-center justify-between group transition-all shadow-lg"
+        >
+          <div>
+            <div className="font-black text-lg flex items-center gap-2">
+              <BarChart3 size={18} />
+              Relatórios
+            </div>
+            <div className="text-[#d1fae5] text-sm mt-1">
+              Estatísticas de presença por aula, programa e faixa
             </div>
           </div>
           <ArrowRight

@@ -124,6 +124,10 @@ export const router = createBrowserRouter([
             lazy: page(() => import("./pages/AdminClasses"), "AdminClasses"),
           },
           {
+            path: "admin/reports",
+            lazy: page(() => import("./pages/AdminReports"), "AdminReports"),
+          },
+          {
             path: "admin/notifications",
             lazy: page(
               () => import("./pages/AdminNotifications"),

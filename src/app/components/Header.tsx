@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Users,
   Bell,
+  BarChart3,
   Menu,
   X,
 } from "lucide-react";
@@ -54,6 +55,11 @@ export const Header: React.FC = () => {
   const adminLinks = [
     { to: "/admin", label: "Painel", icon: <LayoutDashboard size={16} /> },
     { to: "/admin/students", label: "Alunos", icon: <Users size={16} /> },
+    {
+      to: "/admin/reports",
+      label: "Relatórios",
+      icon: <BarChart3 size={16} />,
+    },
     {
       to: "/admin/notifications",
       label: "Notificacoes",
