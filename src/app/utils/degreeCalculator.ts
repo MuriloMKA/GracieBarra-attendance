@@ -13,8 +13,9 @@ import { startOfWeek, parseISO, addDays, format, parse } from "date-fns";
  *
  * GBK Kids continua contando por TREINOS: 8 treinos por grau.
  *
- * Só contam presenças confirmadas, nos dias de aula do programa, a partir do
- * dia seguinte à última graduação.
+ * Só contam presenças confirmadas, nos dias de aula do programa. Em semanas,
+ * a contagem começa no domingo seguinte à última graduação (a semana do grau
+ * não conta); em treinos (GBK Kids), no dia seguinte.
  */
 
 export type ProgressUnit = "semanas" | "treinos";
@@ -184,18 +185,33 @@ export const getWeeksRequiredForNextDegree = (
 };
 
 /**
+ * Sábado (YYYY-MM-DD) da semana em que o aluno se graduou.
+ * Na contagem por semanas, a semana do grau não conta: começa no domingo seguinte.
+ */
+const getGraduationWeekEnd = (lastGraduationDate?: string): string | null => {
+  const dateOnly = toDateOnlyString(lastGraduationDate);
+  if (!dateOnly) return null;
+  const weekStart = startOfWeek(parseISO(dateOnly), { weekStartsOn: 0 });
+  return format(addDays(weekStart, 6), "yyyy-MM-dd");
+};
+
+/**
  * Treinos válidos por dia (YYYY-MM-DD → 1 ou 2): só confirmados, só nos dias
  * de aula do programa, no máximo 2 por dia e, se houver data de corte,
  * só depois do dia da última graduação (o próprio dia não conta).
+ * Com `skipGraduationWeek`, o corte vai até o sábado da semana do grau.
  */
 const countTrainingsByDay = (
   attendanceRecords: Attendance[],
   program?: string,
   birthDate?: string,
   lastGraduationDate?: string,
+  skipGraduationWeek = false,
 ): Map<string, number> => {
   const validDays = getValidTrainingDays(program, birthDate);
-  const cutoffDateOnly = toDateOnlyString(lastGraduationDate);
+  const cutoffDateOnly = skipGraduationWeek
+    ? getGraduationWeekEnd(lastGraduationDate)
+    : toDateOnlyString(lastGraduationDate);
   const byDay = new Map<string, number>();
 
   attendanceRecords.forEach((a) => {
@@ -298,6 +314,7 @@ const calculateRecentWeeklyAverageWeeks = (
  * - 1 treino na semana = 0.5 semana
  * - 2 treinos na semana = 1 semana (podem ser 2 aulas no mesmo dia)
  * - 3+ treinos na semana = 1 semana (não conta mais que isso)
+ * - A semana do grau não conta: a contagem começa no domingo seguinte.
  */
 export const calculateCompletedWeeks = (
   attendanceRecords: Attendance[],
@@ -311,6 +328,7 @@ export const calculateCompletedWeeks = (
       program,
       birthDate,
       lastGraduationDate,
+      true,
     ),
   );
 };
