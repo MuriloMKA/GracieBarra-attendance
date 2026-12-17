@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router";
 import { useData } from "../context/DataContext";
-import { Lock, Mail, ArrowRight, Eye, EyeOff, KeyRound, ChevronDown } from "lucide-react";
-import api from "../services/api";
+import { Lock, Mail, ArrowRight, Eye, EyeOff, KeyRound, ChevronDown, Wrench } from "lucide-react";
+import api, { getMaintenanceMessage, MAINTENANCE_STORAGE_KEY } from "../services/api";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { SantaGi } from "../components/SantaGi";
 
 export function LoginPage() {
   const { login } = useData();
@@ -13,6 +14,16 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Modo manutenção: o aluno vê o aviso no lugar do formulário.
+  // Vem do login recusado ou de uma sessão aberta que foi derrubada.
+  const [maintenanceMessage, setMaintenanceMessage] = useState<string | null>(
+    () => {
+      const saved = sessionStorage.getItem(MAINTENANCE_STORAGE_KEY);
+      if (saved !== null) sessionStorage.removeItem(MAINTENANCE_STORAGE_KEY);
+      return saved;
+    },
+  );
 
   // Change password section
   const [showChangePwd, setShowChangePwd] = useState(false);
@@ -42,6 +53,11 @@ export function LoginPage() {
       setCpSuccess(true);
       setCpEmail(""); setCpCurrent(""); setCpNew(""); setCpConfirm("");
     } catch (err: any) {
+      const maintenance = getMaintenanceMessage(err);
+      if (maintenance !== null) {
+        setMaintenanceMessage(maintenance);
+        return;
+      }
       setCpError(err?.response?.data?.error || "Credenciais incorretas ou erro no servidor.");
     } finally {
       setCpLoading(false);
@@ -71,7 +87,13 @@ export function LoginPage() {
           setError("Email ou senha incorretos. Tente novamente.");
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        const maintenance = getMaintenanceMessage(err);
+        if (maintenance !== null) {
+          setPassword("");
+          setMaintenanceMessage(maintenance);
+          return;
+        }
         setError("Erro ao conectar com o servidor. Verifique sua conexão.");
       })
       .finally(() => {
@@ -110,6 +132,25 @@ export function LoginPage() {
           </p>
         </div>
 
+        {maintenanceMessage !== null ? (
+          <div className="bg-surface rounded-2xl shadow-2xl p-8 text-center">
+            <div className="mx-auto mb-4 w-14 h-14 rounded-full bg-[#D10A11]/10 flex items-center justify-center">
+              <Wrench size={26} className="text-[#D10A11]" />
+            </div>
+            <h2 className="text-gray-900 text-xl font-black mb-2">
+              Sistema em manutenção
+            </h2>
+            <p className="text-gray-600 text-sm leading-relaxed">
+              {maintenanceMessage ||
+                "Estamos fazendo uma manutenção no sistema. O acesso dos alunos volta em breve."}
+            </p>
+            <p className="text-gray-400 text-xs mt-4">
+              Seus treinos e graus continuam guardados. Nada foi perdido.
+            </p>
+            <SantaGi className="mx-auto mt-6 w-40 h-auto" />
+          </div>
+        ) : (
+        <>
         {/* Form Card */}
         <div className="bg-surface rounded-2xl shadow-2xl p-8">
           <h2 className="text-gray-900 text-xl font-black mb-1">
@@ -304,6 +345,8 @@ export function LoginPage() {
             </div>
           )}
         </div>
+        </>
+        )}
 
         <p className="text-center text-[#fecaca]/50 text-xs mt-6">
           © {new Date().getFullYear()} Gracie Barra — Carlos Gracie Jr.

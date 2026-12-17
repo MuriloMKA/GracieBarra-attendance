@@ -58,7 +58,14 @@ const authenticateToken = (req, res, next) => {
       return res.status(403).json({ error: "Token inválido" });
     }
     req.user = user;
-    next();
+
+    // Em manutenção, aluno com sessão aberta também fica bloqueado.
+    if (user?.role !== "student") return next();
+    getMaintenanceState()
+      .then((state) =>
+        state.enabled ? sendMaintenanceResponse(res, state) : next(),
+      )
+      .catch(() => next());
   });
 };
 
@@ -349,6 +356,61 @@ const Attendance = mongoose.model("Attendance", attendanceSchema);
 const User = mongoose.model("User", userSchema);
 const Class = mongoose.model("Class", classSchema);
 const Notification = mongoose.model("Notification", notificationSchema);
+
+// Configurações gerais do sistema (chave → valor), ex.: modo manutenção.
+const settingSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, unique: true },
+    value: mongoose.Schema.Types.Mixed,
+  },
+  { timestamps: true },
+);
+const Setting = mongoose.model("Setting", settingSchema);
+
+// ===== Modo manutenção =====
+// Ligado pelo professor no painel: bloqueia o acesso dos alunos (login e
+// sessões já abertas) e mantém o professor/admin funcionando normalmente.
+const MAINTENANCE_KEY = "studentMaintenance";
+const DEFAULT_MAINTENANCE_MESSAGE =
+  "Estamos fazendo uma manutenção de fim de ano no sistema. O acesso dos alunos volta em breve. Boas festas e bons treinos!";
+const MAINTENANCE_CACHE_MS = 15 * 1000;
+let maintenanceCache = { state: null, loadedAt: 0 };
+
+const getMaintenanceState = async () => {
+  if (
+    maintenanceCache.state &&
+    Date.now() - maintenanceCache.loadedAt < MAINTENANCE_CACHE_MS
+  ) {
+    return maintenanceCache.state;
+  }
+
+  try {
+    const doc = await Setting.findOne({ key: MAINTENANCE_KEY }).lean();
+    const state = {
+      enabled: Boolean(doc?.value?.enabled),
+      message: `${doc?.value?.message || ""}`.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+      updatedAt: doc?.updatedAt || null,
+    };
+    maintenanceCache = { state, loadedAt: Date.now() };
+    return state;
+  } catch (error) {
+    console.error("Erro ao ler modo manutenção:", error);
+    return (
+      maintenanceCache.state || {
+        enabled: false,
+        message: DEFAULT_MAINTENANCE_MESSAGE,
+        updatedAt: null,
+      }
+    );
+  }
+};
+
+const sendMaintenanceResponse = (res, state) =>
+  res.status(503).json({
+    error: state.message,
+    maintenance: true,
+    message: state.message,
+  });
 
 const calculateCompletedWeeks = (attendanceRecords, lastGraduationDate) => {
   const graduationDate = new Date(lastGraduationDate);
@@ -1139,6 +1201,56 @@ app.post("/api/auth/change-password", authenticateToken, async (req, res) => {
   }
 });
 
+// ===== Modo manutenção (só professor/admin) =====
+app.get(
+  "/api/admin/maintenance",
+  authenticateToken,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      maintenanceCache = { state: null, loadedAt: 0 };
+      res.json(await getMaintenanceState());
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+);
+
+app.put(
+  "/api/admin/maintenance",
+  authenticateToken,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const { enabled, message } = req.body || {};
+      if (typeof enabled !== "boolean") {
+        return res
+          .status(400)
+          .json({ error: "Campo enabled deve ser booleano" });
+      }
+
+      const value = { enabled };
+      if (typeof message === "string" && message.trim()) {
+        value.message = message.trim().slice(0, 500);
+      }
+
+      await Setting.findOneAndUpdate(
+        { key: MAINTENANCE_KEY },
+        { key: MAINTENANCE_KEY, value },
+        { upsert: true, new: true },
+      );
+      maintenanceCache = { state: null, loadedAt: 0 };
+      const state = await getMaintenanceState();
+      console.log(
+        `Modo manutenção ${state.enabled ? "LIGADO" : "DESLIGADO"} por ${req.user?.email || req.user?.id}`,
+      );
+      res.json(state);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+);
+
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -1172,6 +1284,19 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Credenciais inválidas" });
     }
 
+    // Modo manutenção: só entra quem tem perfil de professor/admin, e só
+    // com os perfis de admin (sem trocar para um perfil de aluno).
+    let loginUsers = users;
+    const maintenance = await getMaintenanceState();
+    if (maintenance.enabled) {
+      const adminUser = validUsersFound.find((u) => u.role === "admin");
+      if (!adminUser) {
+        return sendMaintenanceResponse(res, maintenance);
+      }
+      authenticatedUser = adminUser;
+      loginUsers = users.filter((u) => u.role === "admin");
+    }
+
     if (authenticatedUser.role === "student" && authenticatedUser.studentId) {
       const linkedStudent = await Student.findById(authenticatedUser.studentId);
       if (linkedStudent && linkedStudent.active === false) {
@@ -1183,7 +1308,7 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     // Retorna todos os perfis associados a essa mesma senha
-    const profiles = users.map((u) => {
+    const profiles = loginUsers.map((u) => {
       const profileToken = jwt.sign(
         {
           id: u._id.toString(),

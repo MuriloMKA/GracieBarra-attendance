@@ -40,6 +40,7 @@ import {
   type ProgressUnit,
 } from "../utils/degreeCalculator";
 import { QRScanner } from "../components/QRScanner";
+import { MaintenanceToggle } from "../components/MaintenanceToggle";
 
 interface StudentReadyForDegree extends Student {
   weeksCompleted: number;
@@ -721,6 +722,8 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <MaintenanceToggle />
 
       {/* Confirmados Hoje Modal */}
       {showConfirmedModal && (

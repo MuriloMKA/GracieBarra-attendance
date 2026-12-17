@@ -21,6 +21,16 @@ const api = axios.create({
   },
 });
 
+/** Mensagem de manutenção guardada para a tela de login mostrar após o redirecionamento. */
+export const MAINTENANCE_STORAGE_KEY = 'gb_maintenance_message';
+
+/** Erro do servidor dizendo que o acesso de alunos está em manutenção. */
+export const getMaintenanceMessage = (error: any): string | null => {
+  const data = error?.response?.data;
+  if (error?.response?.status !== 503 || !data?.maintenance) return null;
+  return String(data.message || data.error || '');
+};
+
 // Adicionar token JWT em todas as requisições
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('gb_auth_token');
@@ -41,6 +51,19 @@ api.interceptors.response.use(
     const isAuthError =
       status === 401 ||
       (status === 403 && responseErrorMessage.includes('token inválido'));
+
+    // Modo manutenção: aluno com sessão aberta volta para a tela de entrada,
+    // que mostra o aviso de manutenção (no login o próprio formulário trata).
+    if (!isLoginRoute && status === 503 && error.response?.data?.maintenance) {
+      sessionStorage.setItem(
+        MAINTENANCE_STORAGE_KEY,
+        String(error.response.data.message || ''),
+      );
+      localStorage.removeItem('gb_auth_token');
+      localStorage.removeItem('gb_current_user');
+      window.location.href = '/';
+      return Promise.reject(error);
+    }
 
     // Não redireciona em rotas de autenticação para que o erro apareça na tela.
     // Também evita deslogar em 403 de permissão (ex.: rota restrita).
@@ -163,6 +186,27 @@ export const classService = {
   
   async delete(id: string) {
     const { data } = await api.delete(`/classes/${id}`);
+    return data;
+  },
+};
+
+export interface MaintenanceState {
+  enabled: boolean;
+  message: string;
+  updatedAt: string | null;
+}
+
+export const maintenanceService = {
+  async get(): Promise<MaintenanceState> {
+    const { data } = await api.get<MaintenanceState>('/admin/maintenance');
+    return data;
+  },
+
+  async set(enabled: boolean, message?: string): Promise<MaintenanceState> {
+    const { data } = await api.put<MaintenanceState>('/admin/maintenance', {
+      enabled,
+      message,
+    });
     return data;
   },
 };

@@ -10,6 +10,7 @@ import {
   studentService,
   attendanceService,
   classService,
+  getMaintenanceMessage,
 } from "../services/api";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -353,6 +354,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       toast.success(`Bem-vindo, ${response.user.name}!`);
       return true;
     } catch (error: any) {
+      // Manutenção não é erro de senha: a tela de login mostra o aviso.
+      if (getMaintenanceMessage(error) !== null) throw error;
       console.error("Erro no login:", error);
       toast.error(
         error.response?.data?.error || error.message || "Erro ao fazer login",
